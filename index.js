@@ -3253,6 +3253,7 @@ Stats: 15L 2S 8C
                     return null;
                 }
                 console.error('[SNS Reactions] Generation failed:', error);
+                if (window.toastr) toastr.error('생성 실패: ' + error.message, 'SNS Reactions', { timeOut: 5000 });
                 return null;
             }
         }
@@ -3271,7 +3272,25 @@ Stats: 15L 2S 8C
                 throw new Error('의존할 수 없는 프로바이더: ' + provider);
             }
 
-            console.log(`[SNS Reactions] Independent API Call [${info.label} / ${model}]`);
+            // GitHub Copilot: auto-detect SillyTavern's active chat_completion_source
+            let resolvedSource = info.source;
+            if (provider === 'github_copilot') {
+                try {
+                    const stContext = SillyTavern.getContext();
+                    const stSettings = stContext?.chatCompletionSettings || {};
+                    // Read the currently active chat_completion_source from SillyTavern
+                    const activeSource = stSettings.chat_completion_source
+                        || (typeof oai_settings !== 'undefined' && oai_settings.chat_completion_source)
+                        || 'custom';
+                    resolvedSource = activeSource;
+                    console.log(`[SNS Reactions] GitHub Copilot: auto-detected source = '${resolvedSource}'`);
+                } catch (e) {
+                    console.warn('[SNS Reactions] Could not auto-detect source, falling back to custom:', e);
+                    resolvedSource = 'custom';
+                }
+            }
+
+            console.log(`[SNS Reactions] Independent API Call [${info.label} / ${model}] source=${resolvedSource}`);
 
             const messages = [{ role: 'user', content: prompt }];
 
@@ -3280,8 +3299,13 @@ Stats: 15L 2S 8C
                 messages: messages,
                 temperature: 0.9,
                 stream: false,
-                chat_completion_source: info.source,
+                chat_completion_source: resolvedSource,
             };
+
+            // GitHub Copilot: add max_tokens for compatibility
+            if (provider === 'github_copilot') {
+                parameters.max_tokens = 4096;
+            }
 
             // Extract Vertex AI settings from SillyTavern's global context
             if (provider === 'vertexai') {
